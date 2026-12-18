@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="VisionMate is a free, offline-capable browser AI visual assistant powered by Ultralytics YOLO26n ONNX (WebGPU/WASM), Tesseract.js OCR, and Web Speech API." />
+  <title>VisionMate – AI Visual Assistant</title>
+  <link rel="stylesheet" href="./styles.css" />
+
+  <!-- Free, open-source client-side OCR (YOLO26n ONNX + WebGPU/WASM loads via js/vision.js) -->
+  <script defer src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+
+  <!-- VisionMate application modules -->
+  <script defer src="./js/audio.js"></script>
+  <script defer src="./js/camera.js"></script>
+  <script defer src="./js/vision.js"></script>
+  <script defer src="./js/ocr.js"></script>
+  <script defer src="./js/voice.js"></script>
+  <script defer src="./js/app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main-controls">Skip to main assistant controls</a>
+
+  <!-- Live regions for screen readers -->
+  <div id="sr-polite" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+  <div id="sr-assertive" class="sr-only" aria-live="assertive" aria-atomic="true"></div>
+
+  <header class="app-header" role="banner">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">VM</div>
+      <div>
+        <h1>VisionMate</h1>
+        <p class="subtitle">Free Local YOLO26n Visual Assistant</p>
+      </div>
+    </div>
+
+    <div class="header-status" role="status" aria-label="System readiness status">
+      <span id="badge-model" class="status-pill status-loading">YOLO26n: Loading…</span>
+      <span id="badge-camera" class="status-pill status-idle">Camera: Off</span>
+      <span id="badge-voice" class="status-pill status-idle">Voice Input: Off</span>
+      <span id="badge-speech" class="status-pill status-idle">Voice Output: Idle</span>
+      <span id="badge-offline" class="status-pill status-idle">Offline: Checking…</span>
+    </div>
+
+    <div class="header-actions">
+      <button id="btn-contrast" type="button" class="btn btn-utility" aria-pressed="false" title="Toggle ultra-high contrast mode">
+        High Contrast
+      </button>
+      <button id="btn-help" type="button" class="btn btn-utility" aria-expanded="false" aria-controls="help-panel">
+        Voice &amp; Keys Help
+      </button>
+    </div>
+  </header>
+
+  <main class="app-layout">
+    <!-- Left Column: Live Camera Viewport & Primary Action Bar -->
+    <section class="camera-section" aria-labelledby="camera-heading">
+      <div class="section-header">
+        <h2 id="camera-heading">Live Camera View</h2>
+        <div class="camera-meta">
+          <span id="camera-label" class="meta-chip">No camera active</span>
+          <span id="detection-status" class="meta-chip">Detection: Idle</span>
+          <span id="fps-label" class="meta-chip" aria-hidden="true">0 detections</span>
+        </div>
+      </div>
+
+      <div class="viewport-frame" id="viewport-frame">
+        <video id="camera-video" autoplay playsinline muted aria-label="Live camera feed for visual assistance"></video>
+        <canvas id="overlay-canvas" aria-hidden="true"></canvas>
+
+        <div id="camera-placeholder" class="viewport-placeholder">
+          <p class="placeholder-title">Camera is ready to start</p>
+          <p class="placeholder-desc">
+            Ultralytics YOLO26n runs 100% locally in your browser via WebGPU or WASM. Nothing is uploaded or billed.
+          </p>
+          <button id="btn-start-camera-hero" type="button" class="btn btn-primary btn-lg">
+            Start Camera &amp; Assistant
+          </button>
+        </div>
+
+        <div id="hazard-banner" class="hazard-banner hidden" role="alert">
+          <span id="hazard-banner-text">Hazard detected</span>
+        </div>
+      </div>
+
+      <!-- Primary Accessible Action Grid -->
+      <div id="main-controls" class="primary-actions" role="region" aria-label="Primary assistant actions">
+        <button id="btn-start-camera" type="button" class="btn btn-primary" aria-label="Start camera and object detection">
+          <span class="btn-title">Start Camera</span>
+          <span class="btn-hint">Activate live view</span>
+        </button>
+
+        <button id="btn-stop-camera" type="button" class="btn btn-danger-outline" disabled aria-label="Stop camera">
+          <span class="btn-title">Stop Camera</span>
+          <span class="btn-hint">Turn off feed</span>
+        </button>
+
+        <button id="btn-toggle-voice" type="button" class="btn btn-toggle" aria-pressed="false" aria-label="Start listening for voice commands">
+          <span class="btn-title">Start Listening</span>
+          <span class="btn-hint">Key: V</span>
+        </button>
+
+        <button id="btn-read-text" type="button" class="btn btn-secondary" disabled aria-label="Read visible text using OCR">
+          <span class="btn-title">Read Text (OCR)</span>
+          <span class="btn-hint">Key: R</span>
+        </button>
+
+        <button id="btn-describe" type="button" class="btn btn-accent" disabled>
+          <span class="btn-title">Describe Surroundings</span>
+          <span class="btn-hint">Key: D</span>
+        </button>
+
+        <button id="btn-identify" type="button" class="btn btn-secondary" disabled>
+          <span class="btn-title">Identify Object</span>
+          <span class="btn-hint">Key: I</span>
+        </button>
+
+        <button id="btn-toggle-monitoring" type="button" class="btn btn-toggle" aria-pressed="false" disabled>
+          <span class="btn-title">Auto-Announce: Off</span>
+          <span class="btn-hint">Key: M</span>
+        </button>
+
+        <button id="btn-check-hazards" type="button" class="btn btn-secondary" disabled>
+          <span class="btn-title">Check Hazards</span>
+          <span class="btn-hint">Key: H</span>
+        </button>
+      </div>
+
+      <!-- Secondary Quick Actions -->
+      <div class="secondary-actions" role="region" aria-label="Camera and speech quick controls">
+        <button id="btn-switch-camera" type="button" class="btn btn-outline" disabled>
+          Switch Camera (C)
+        </button>
+        <button id="btn-repeat" type="button" class="btn btn-outline">
+          Repeat Last (P)
+        </button>
+        <button id="btn-stop-speech" type="button" class="btn btn-danger-outline">
+          Stop Speaking (Esc)
+        </button>
+      </div>
+    </section>
+
+    <!-- Right Column: Spoken Output, Detected Objects, Settings & Commands -->
+    <aside class="assistant-sidebar" aria-label="Assistant output and settings">
+      <!-- Current Spoken Output -->
+      <section class="panel" aria-labelledby="spoken-heading">
+        <div class="panel-header">
+          <h2 id="spoken-heading">Assistant Output</h2>
+          <div class="camera-meta">
+            <span id="speech-status-chip" class="meta-chip">Speech: Idle</span>
+            <span id="ocr-status" class="meta-chip">OCR: Idle</span>
+          </div>
+        </div>
+        <div id="latest-announcement" class="announcement-box" aria-live="polite">
+          Press <strong>Start Camera</strong> or <strong>Start Listening</strong> (key <strong>V</strong>) to begin.
+        </div>
+        <div id="voice-transcript-box" class="transcript-box hidden" aria-live="polite">
+          <span class="transcript-label">Heard:</span>
+          <span id="voice-transcript-text"></span>
+        </div>
+      </section>
+
+      <!-- Live Detected Objects Summary -->
+      <section class="panel" aria-labelledby="detections-heading">
+        <div class="panel-header">
+          <h2 id="detections-heading">Detected Objects</h2>
+          <span id="detection-count" class="meta-chip">0 objects</span>
+        </div>
+        <ul id="detections-list" class="detections-list" aria-label="Currently detected objects">
+          <li class="empty-state">Start the camera to detect people, furniture, bottles, vehicles, and obstacles.</li>
+        </ul>
+      </section>
+
+      <!-- Speech & Monitoring Settings -->
+      <section class="panel" aria-labelledby="settings-heading">
+        <div class="panel-header">
+          <h2 id="settings-heading">Assistant Preferences</h2>
+        </div>
+
+        <div class="settings-grid">
+          <div class="setting-row">
+            <label for="speech-rate">Speech Speed: <strong id="speech-rate-val">1.0x</strong></label>
+            <input id="speech-rate" type="range" min="0.7" max="1.6" step="0.1" value="1.0" />
+          </div>
+
+          <div class="setting-row">
+            <label for="confidence-threshold">Detection Sensitivity: <strong id="confidence-val">50%</strong></label>
+            <input id="confidence-threshold" type="range" min="0.30" max="0.80" step="0.05" value="0.50" />
+          </div>
+
+          <div class="setting-row">
+            <label for="voice-select">Speech Voice</label>
+            <select id="voice-select">
+              <option value="">System Default</option>
+            </select>
+          </div>
+
+          <div class="setting-row checkbox-row">
+            <input id="toggle-earcons" type="checkbox" checked />
+            <label for="toggle-earcons">Play audio chimes &amp; hazard beeps</label>
+          </div>
+
+          <div class="setting-row checkbox-row">
+            <input id="toggle-hazards-only" type="checkbox" />
+            <label for="toggle-hazards-only">Auto-Announce: Hazards &amp; close obstacles only</label>
+          </div>
+        </div>
+      </section>
+
+      <!-- Announcement History -->
+      <section class="panel" aria-labelledby="history-heading">
+        <div class="panel-header">
+          <h2 id="history-heading">Recent Announcements</h2>
+          <button id="btn-clear-history" type="button" class="btn-link">Clear</button>
+        </div>
+        <ul id="history-list" class="history-list" aria-label="Recent spoken announcements"></ul>
+      </section>
+    </aside>
+  </main>
+
+  <!-- Accessible Help Modal / Drawer -->
+  <section id="help-panel" class="help-modal hidden" role="dialog" aria-modal="true" aria-labelledby="help-title">
+    <div class="help-card">
+      <div class="panel-header">
+        <h2 id="help-title">Supported Voice Commands &amp; Keyboard Shortcuts</h2>
+        <button id="btn-close-help" type="button" class="btn btn-utility">Close</button>
+      </div>
+      <div class="help-columns">
+        <div>
+          <h3>Voice Commands</h3>
+          <ul class="help-list">
+            <li><strong>"What can you see?" / "What objects are visible?"</strong> – Lists visible objects.</li>
+            <li><strong>"What is in front of me?" / "Describe my surroundings"</strong> – Full spatial scene summary.</li>
+            <li><strong>"Is there a chair nearby?"</strong> – Checks for a specific object (chair, bottle, phone, etc.).</li>
+            <li><strong>"Identify this object"</strong> – Focuses on the center object.</li>
+            <li><strong>"Read text" / "Read this bottle" / "Read the price" / "Read the signboard"</strong> – Extracts text via OCR.</li>
+            <li><strong>"Check for hazards"</strong> – Warns of people, vehicles, or close obstacles.</li>
+            <li><strong>"Start monitoring" / "Stop monitoring"</strong> – Toggles automatic object announcements.</li>
+            <li><strong>"Switch camera"</strong> – Flips between rear and front cameras.</li>
+            <li><strong>"Repeat"</strong> – Repeats the last announcement.</li>
+            <li><strong>"Stop talking"</strong> – Silences speech immediately.</li>
+            <li><strong>"Help"</strong> – Speaks this command summary.</li>
+          </ul>
+        </div>
+        <div>
+          <h3>Keyboard Shortcuts</h3>
+          <ul class="help-list">
+            <li><kbd>D</kbd> – Describe surroundings</li>
+            <li><kbd>I</kbd> – Identify central object</li>
+            <li><kbd>R</kbd> – Read text (OCR)</li>
+            <li><kbd>H</kbd> – Check for hazards</li>
+            <li><kbd>M</kbd> – Toggle automatic object announcements</li>
+            <li><kbd>V</kbd> – Start / stop voice listening</li>
+            <li><kbd>C</kbd> – Switch camera</li>
+            <li><kbd>P</kbd> – Repeat last announcement</li>
+            <li><kbd>Esc</kbd> – Stop speaking / close help</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="app-footer">
+    <p>
+      VisionMate runs 100% locally in your browser using Ultralytics YOLO26n ONNX (WebGPU with WASM fallback), Tesseract.js OCR, and the Web Speech API. No paid APIs or cloud inference.
+    </p>
+  </footer>
+</body>
+</html>
